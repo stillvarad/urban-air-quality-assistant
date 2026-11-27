@@ -1,0 +1,47 @@
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+
+:root {
+  /* Colors */
+  --paper: #f6f1e7;
+  --paper-card: #fbf8f1;
+  --paper-white: #ffffff;
+  --toggle-track-off: #e6dfd1;
+  --skeleton-bg: #e7dfd0;
+  --error-bg: #fdf2f2;
+  --hazardous-bg: #fdf2f4;
+
+  --ink: #181715;
+  --ink-muted: #4e4a42;
+  --rule: #d4cbb8;
+  --rule-strong: #9f947e;
+  --accent: #135d66;
+  --accent-hover: #0e474e;
+  --focus: #0f4c81;
+
+  --band-good: #166534;
+  --band-moderate: #854d0e;
+  --band-sensitive: #9a3412;
+  --band-unhealthy: #991b1b;
+  --band-very-unhealthy: #6b21a8;
+  --band-hazardous: #881337;
+
+  /* Typography */
+  --font-serif: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+
+  /* Spacing (8px grid) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* Radii & Borders */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --border-thin: 1px;
+  --border-thick: 2px;
+}

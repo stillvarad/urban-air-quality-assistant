@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Winter Smog Family Assistant">
+  <rect width="32" height="32" rx="4" fill="#F6F1E7" />
+  <rect x="1.5" y="1.5" width="29" height="29" rx="3" fill="none" stroke="#181715" stroke-width="1.5" />
+  <path
+    d="M6 12h15a3 3 0 1 0-3-3"
+    fill="none"
+    stroke="#135D66"
+    stroke-width="2.4"
+    stroke-linecap="round"
+  />
+  <path
+    d="M6 17.5h19a2.5 2.5 0 1 1-2.5 2.5"
+    fill="none"
+    stroke="#135D66"
+    stroke-width="2.4"
+    stroke-linecap="round"
+  />
+  <path
+    d="M6 23h10"
+    fill="none"
+    stroke="#181715"
+    stroke-width="2.4"
+    stroke-linecap="round"
+  />
+</svg>
