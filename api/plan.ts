@@ -2,11 +2,11 @@ import {
   findBestVentilationWindows,
   type BestWindowResult,
   type BestWindowsResult,
-} from '../src/logic/bestWindow';
+} from '../src/logic/bestWindow.js';
 import {
   getDominantPollutant,
   type DominantPollutantResult,
-} from '../src/logic/dominantPollutant';
+} from '../src/logic/dominantPollutant.js';
 import {
   getAqiBand,
   getRecommendations,
@@ -15,12 +15,12 @@ import {
   type HouseholdProfile,
   type RecommendationsResult,
   type WindowState,
-} from '../src/logic/recommend';
+} from '../src/logic/recommend.js';
 import {
   AirQualityError,
   fetchAirQualityForCity,
   type AirData,
-} from '../src/services/airQuality';
+} from '../src/services/airQuality.js';
 
 export type PlanLanguage = 'en' | 'hi' | 'mr';
 

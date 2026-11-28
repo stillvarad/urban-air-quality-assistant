@@ -302,7 +302,9 @@ export function App() {
       getRecommendations(INITIAL_AIR_DATA, INITIAL_HOUSEHOLD),
     );
   const [planLanguage, setPlanLanguage] = useState<PlanLanguage>('en');
-  const [planSteps, setPlanSteps] = useState<DayPlanStep[] | null>(null);
+  const [plansByLang, setPlansByLang] = useState<
+    Partial<Record<PlanLanguage, DayPlanStep[]>> | null
+  >(null);
   const [planLoading, setPlanLoading] = useState(false);
   const [planError, setPlanError] = useState<string | null>(null);
   const planRequestIdRef = useRef(0);
@@ -310,27 +312,35 @@ export function App() {
   async function loadDayPlan(
     city: string,
     targetHousehold: HouseholdProfile,
-    language: PlanLanguage,
   ) {
     const requestId = ++planRequestIdRef.current;
     setPlanLoading(true);
     setPlanError(null);
-    setPlanSteps(null);
+    setPlansByLang(null);
     try {
-      const data = await fetchDayPlan({
-        city,
-        household: targetHousehold,
-        language,
-      });
+      const languages: PlanLanguage[] = ['en', 'hi', 'mr'];
+      const results = await Promise.all(
+        languages.map((language) =>
+          fetchDayPlan({
+            city,
+            household: targetHousehold,
+            language,
+          }),
+        ),
+      );
       if (requestId !== planRequestIdRef.current) {
         return;
       }
-      setPlanSteps(data.steps);
+      setPlansByLang({
+        en: results[0].steps,
+        hi: results[1].steps,
+        mr: results[2].steps,
+      });
     } catch (err) {
       if (requestId !== planRequestIdRef.current) {
         return;
       }
-      setPlanSteps(null);
+      setPlansByLang(null);
       setPlanError(
         err instanceof Error ? err.message : 'Unable to generate day plan.',
       );
@@ -344,7 +354,7 @@ export function App() {
   async function loadBulletin(targetHousehold: HouseholdProfile) {
     setLoading(true);
     setError(null);
-    setPlanSteps(null);
+    setPlansByLang(null);
     setPlanError(null);
 
     try {
@@ -354,7 +364,7 @@ export function App() {
       const recs = getRecommendations(liveAirData, targetHousehold);
       setAirData(liveAirData);
       setRecommendations(recs);
-      void loadDayPlan(liveAirData.city, targetHousehold, planLanguage);
+      void loadDayPlan(liveAirData.city, targetHousehold);
     } catch (err) {
       setAirData(null);
       setRecommendations(null);
@@ -723,16 +733,15 @@ export function App() {
                 language={planLanguage}
                 onLanguageChange={(nextLang) => {
                   setPlanLanguage(nextLang);
-                  void loadDayPlan(airData.city, household, nextLang);
                 }}
-                steps={planSteps}
+                steps={plansByLang?.[planLanguage] ?? null}
                 loading={planLoading}
                 error={planError}
                 onRetry={() =>
-                  void loadDayPlan(airData.city, household, planLanguage)
+                  void loadDayPlan(airData.city, household)
                 }
                 onGenerate={() =>
-                  void loadDayPlan(airData.city, household, planLanguage)
+                  void loadDayPlan(airData.city, household)
                 }
               />
             </>
