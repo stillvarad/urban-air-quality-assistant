@@ -1,8 +1,16 @@
 import {
+  AQI_BAND_ORDER,
+  AQI_BAND_PATTERN_ID,
+  getAqiBand,
+} from '../logic/aqiBands';
+import {
   findBestVentilationWindows,
   formatHourLabel,
 } from '../logic/bestWindow';
-import { getAqiBand, type AqiBand } from '../logic/recommend';
+import {
+  AQI_THRESHOLDS,
+  DEFAULT_VENTILATION_WINDOW_HOURS,
+} from '../logic/constants';
 import type { HourlyAqiPoint } from '../services/airQuality';
 
 interface HourlyAqiChartProps {
@@ -18,26 +26,12 @@ const PAD_RIGHT = 12;
 const PAD_TOP = 20;
 const PAD_BOTTOM = 26;
 
-const BAND_PATTERN_ID: Record<AqiBand, string> = {
-  Good: 'pat-good',
-  Moderate: 'pat-moderate',
-  Sensitive: 'pat-sensitive',
-  Unhealthy: 'pat-unhealthy',
-  'Very Unhealthy': 'pat-very-unhealthy',
-  Hazardous: 'pat-hazardous',
-};
-
-const LEGEND_BANDS: AqiBand[] = [
-  'Good',
-  'Moderate',
-  'Sensitive',
-  'Unhealthy',
-  'Very Unhealthy',
-  'Hazardous',
-];
-
 export function HourlyAqiChart({ hourly, city, now }: HourlyAqiChartProps) {
-  const windows = findBestVentilationWindows(hourly, 2, now);
+  const windows = findBestVentilationWindows(
+    hourly,
+    DEFAULT_VENTILATION_WINDOW_HOURS,
+    now,
+  );
   const bestWindow = windows.nextUpcoming;
 
   if (!bestWindow) {
@@ -76,7 +70,9 @@ export function HourlyAqiChart({ hourly, city, now }: HourlyAqiChartProps) {
     nowIdx >= 0 ? PAD_LEFT + nowIdx * barStep : PAD_LEFT;
 
   const windowTitle =
-    bestWindow.averageAqi >= 151 ? 'Lowest-AQI window' : 'Best window';
+    bestWindow.averageAqi >= AQI_THRESHOLDS.UNHEALTHY_MIN
+      ? 'Lowest-AQI window'
+      : 'Best window';
 
   const tomorrowNote =
     windows.restOfToday && windows.tomorrow
@@ -254,7 +250,7 @@ export function HourlyAqiChart({ hourly, city, now }: HourlyAqiChartProps) {
                 y={y}
                 width={barWidth}
                 height={height}
-                fill={`url(#${BAND_PATTERN_ID[band]})`}
+                fill={`url(#${AQI_BAND_PATTERN_ID[band]})`}
               >
                 <title>
                   {formatHourLabel(point.time)}: US AQI {Math.round(aqi)} ({band})
@@ -319,7 +315,7 @@ export function HourlyAqiChart({ hourly, city, now }: HourlyAqiChartProps) {
       </div>
 
       <ul className="chart-legend" aria-label="AQI band pattern legend">
-        {LEGEND_BANDS.map((band) => (
+        {AQI_BAND_ORDER.map((band) => (
           <li key={band} className="chart-legend-item">
             <svg
               className="legend-swatch"
@@ -329,7 +325,7 @@ export function HourlyAqiChart({ hourly, city, now }: HourlyAqiChartProps) {
               <rect
                 width="14"
                 height="14"
-                fill={`url(#${BAND_PATTERN_ID[band]})`}
+                fill={`url(#${AQI_BAND_PATTERN_ID[band]})`}
               />
             </svg>
             <span>{band}</span>

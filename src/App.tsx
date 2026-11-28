@@ -2,6 +2,11 @@ import { useRef, useState, type FormEvent } from 'react';
 import { DayPlanSection } from './components/DayPlanSection';
 import { HourlyAqiChart } from './components/HourlyAqiChart';
 import {
+  AQI_BAND_CLASS,
+  AQI_BAND_SWATCH_ID,
+} from './logic/aqiBands';
+import { AQI_THRESHOLDS } from './logic/constants';
+import {
   getDominantPollutant,
   type DominantPollutantResult,
 } from './logic/dominantPollutant';
@@ -79,24 +84,6 @@ const INITIAL_AIR_DATA: AirData = {
     ozone: 132,
   },
   hourly: buildInitialPuneHourly(),
-};
-
-const BAND_CLASS: Record<AqiBand, string> = {
-  Good: 'band-text--good',
-  Moderate: 'band-text--moderate',
-  Sensitive: 'band-text--sensitive',
-  Unhealthy: 'band-text--unhealthy',
-  'Very Unhealthy': 'band-text--very-unhealthy',
-  Hazardous: 'band-text--hazardous',
-};
-
-const BAND_SWATCH_PATTERN: Record<AqiBand, string> = {
-  Good: 'swatch-good',
-  Moderate: 'swatch-moderate',
-  Sensitive: 'swatch-sensitive',
-  Unhealthy: 'swatch-unhealthy',
-  'Very Unhealthy': 'swatch-very-unhealthy',
-  Hazardous: 'swatch-hazardous',
 };
 
 function getMastheadExplanation(
@@ -443,7 +430,9 @@ export function App() {
   const band = airData ? getAqiBand(airData.us_aqi) : null;
   const dominant = airData ? getDominantPollutant(airData.pollutant_aqi) : null;
   const cityNow = airData ? getCityNow(airData) : null;
-  const isHazardous = airData ? airData.us_aqi >= 301 : false;
+  const isHazardous = airData
+    ? airData.us_aqi >= AQI_THRESHOLDS.HAZARDOUS_MIN
+    : false;
 
   return (
     <div className="bulletin-shell">
@@ -636,7 +625,7 @@ export function App() {
                     {Math.round(airData.us_aqi)}
                   </span>
                   <div className="masthead-band-wrap">
-                    <span className={`band-label ${BAND_CLASS[band]}`}>
+                    <span className={`band-label ${AQI_BAND_CLASS[band]}`}>
                       <svg
                         className="band-swatch"
                         viewBox="0 0 16 16"
@@ -730,7 +719,7 @@ export function App() {
                         <rect
                           width="16"
                           height="16"
-                          fill={`url(#${BAND_SWATCH_PATTERN[band]})`}
+                          fill={`url(#${AQI_BAND_SWATCH_ID[band]})`}
                         />
                       </svg>
                       <span>{band}</span>

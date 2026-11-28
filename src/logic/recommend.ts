@@ -1,9 +1,18 @@
 import type { HourlyAqiPoint, PollutantAqi } from '../services/airQuality.js';
+import { getAqiBand, type AqiBand } from './aqiBands.js';
 import { findBestVentilationWindow } from './bestWindow.js';
+import {
+  AQI_THRESHOLDS,
+  DEFAULT_VENTILATION_WINDOW_HOURS,
+  RUSH_HOURS_LABEL,
+} from './constants.js';
 import {
   getDominantPollutant,
   type DominantPollutantResult,
 } from './dominantPollutant.js';
+
+export type { AqiBand };
+export { getAqiBand };
 
 export type CommuteMode =
   | 'walk'
@@ -17,14 +26,6 @@ export type CookingFuel = 'lpg' | 'induction' | 'biomass';
 export type WindowState = 'open' | 'mostly_closed';
 
 export type ImpactLevel = 'High' | 'Medium' | 'Low';
-
-export type AqiBand =
-  | 'Good'
-  | 'Moderate'
-  | 'Sensitive'
-  | 'Unhealthy'
-  | 'Very Unhealthy'
-  | 'Hazardous';
 
 export interface AirData {
   us_aqi: number;
@@ -56,18 +57,6 @@ export interface RecommendationsResult {
   routine: Recommendation[];
   indoor: Recommendation[];
   sustainable: Recommendation[];
-}
-
-/**
- * Maps a US AQI value to its SPEC.md category band.
- */
-export function getAqiBand(usAqi: number): AqiBand {
-  if (usAqi <= 50) return 'Good';
-  if (usAqi <= 100) return 'Moderate';
-  if (usAqi <= 150) return 'Sensitive';
-  if (usAqi <= 200) return 'Unhealthy';
-  if (usAqi <= 300) return 'Very Unhealthy';
-  return 'Hazardous';
 }
 
 function hasVulnerableMembers(household: HouseholdProfile): boolean {
@@ -210,16 +199,20 @@ export function getRecommendations(
   }
 
   // R2: us_aqi >= 101 -> keep windows closed during rush hours, ventilate during computed best window.
-  if (us_aqi >= 101) {
+  if (us_aqi >= AQI_THRESHOLDS.SENSITIVE_MIN) {
     const bestWindow = airData.hourly
-      ? findBestVentilationWindow(airData.hourly, 2, now)
+      ? findBestVentilationWindow(
+          airData.hourly,
+          DEFAULT_VENTILATION_WINDOW_HOURS,
+          now,
+        )
       : null;
 
     const ventilationAction = bestWindow
-      ? bestWindow.averageAqi >= 201
-        ? `Keep windows closed during rush hours (7–10am and 6–9pm); even the lowest forecast window (${bestWindow.windowLabel}, avg AQI ${bestWindow.averageAqi}) remains very unhealthy, so avoid opening windows.`
-        : `Keep windows closed during rush hours (7–10am and 6–9pm), and ventilate briefly during the lowest-AQI window (${bestWindow.windowLabel}, avg AQI ${bestWindow.averageAqi}).`
-      : 'Keep windows closed during rush hours (7–10am and 6–9pm), and ventilate briefly only when AQI is at its lowest.';
+      ? bestWindow.averageAqi >= AQI_THRESHOLDS.VERY_UNHEALTHY_MIN
+        ? `Keep windows closed during rush hours (${RUSH_HOURS_LABEL}); even the lowest forecast window (${bestWindow.windowLabel}, avg AQI ${bestWindow.averageAqi}) remains very unhealthy, so avoid opening windows.`
+        : `Keep windows closed during rush hours (${RUSH_HOURS_LABEL}), and ventilate briefly during the lowest-AQI window (${bestWindow.windowLabel}, avg AQI ${bestWindow.averageAqi}).`
+      : `Keep windows closed during rush hours (${RUSH_HOURS_LABEL}), and ventilate briefly only when AQI is at its lowest.`;
 
     indoor.push({
       action: ventilationAction,

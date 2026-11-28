@@ -1,4 +1,9 @@
 import type { HourlyAqiPoint } from '../services/airQuality';
+import { getAqiBand, type AqiBand } from './aqiBands.js';
+import {
+  AQI_THRESHOLDS,
+  DEFAULT_VENTILATION_WINDOW_HOURS,
+} from './constants.js';
 
 export interface BestWindowResult {
   startTime: string;
@@ -7,13 +12,7 @@ export interface BestWindowResult {
   timeRange: string;
   windowLabel: string;
   averageAqi: number;
-  band:
-  | 'Good'
-  | 'Moderate'
-  | 'Sensitive'
-  | 'Unhealthy'
-  | 'Very Unhealthy'
-  | 'Hazardous';
+  band: AqiBand;
   overallMinAqi: number;
   overallMinTime: string;
   overallMaxAqi: number;
@@ -25,15 +24,6 @@ export interface BestWindowsResult {
   restOfToday: BestWindowResult | null;
   tomorrow: BestWindowResult | null;
   nextUpcoming: BestWindowResult | null;
-}
-
-function getBand(usAqi: number): BestWindowResult['band'] {
-  if (usAqi <= 50) return 'Good';
-  if (usAqi <= 100) return 'Moderate';
-  if (usAqi <= 150) return 'Sensitive';
-  if (usAqi <= 200) return 'Unhealthy';
-  if (usAqi <= 300) return 'Very Unhealthy';
-  return 'Hazardous';
 }
 
 export function formatHourLabel(isoTime: string): string {
@@ -116,7 +106,7 @@ function computeWindowForSlice(
   }
 
   const roundedAvg = Math.round(bestAvg);
-  const band = getBand(roundedAvg);
+  const band = getAqiBand(roundedAvg);
   const startLabel = formatHourLabel(bestStart);
   const endLabel = formatHourLabel(bestEnd);
   const dayLabel = getDayLabel(bestStart, now);
@@ -125,13 +115,13 @@ function computeWindowForSlice(
   const windowLabel = `${dayLabel}, ${timeRange}`;
 
   const summary =
-    roundedAvg >= 201
-      ?`Lowest-AQI window is ${windowLabel} (avg ${roundedAvg}, ${band}), but air remains very unhealthy—keep windows closed and limit outdoor time.`
-      : roundedAvg >= 151
-    ? `Lowest-AQI window for brief ventilation or essential errands is ${windowLabel} (avg AQI ${roundedAvg}, ${band}).`
-    : roundedAvg <= 50
-      ? `Best window to ventilate or go outside is ${windowLabel} (avg AQI ${roundedAvg}, ${band}).`
-      : `Best window for brief ventilation or essential outdoor errands is ${windowLabel} (avg AQI ${roundedAvg}, ${band}).`;
+    roundedAvg >= AQI_THRESHOLDS.VERY_UNHEALTHY_MIN
+      ? `Lowest-AQI window is ${windowLabel} (avg ${roundedAvg}, ${band}), but air remains very unhealthy—keep windows closed and limit outdoor time.`
+      : roundedAvg >= AQI_THRESHOLDS.UNHEALTHY_MIN
+        ? `Lowest-AQI window for brief ventilation or essential errands is ${windowLabel} (avg AQI ${roundedAvg}, ${band}).`
+        : roundedAvg <= AQI_THRESHOLDS.GOOD_MAX
+          ? `Best window to ventilate or go outside is ${windowLabel} (avg AQI ${roundedAvg}, ${band}).`
+          : `Best window for brief ventilation or essential outdoor errands is ${windowLabel} (avg AQI ${roundedAvg}, ${band}).`;
 
   return {
     startTime: bestStart,
@@ -155,7 +145,7 @@ function computeWindowForSlice(
  */
 export function findBestVentilationWindows(
   hourly: HourlyAqiPoint[],
-  windowHours = 2,
+  windowHours = DEFAULT_VENTILATION_WINDOW_HOURS,
   now: Date = new Date(),
 ): BestWindowsResult {
   const nowMs = now.getTime();
@@ -191,7 +181,7 @@ export function findBestVentilationWindows(
  */
 export function findBestVentilationWindow(
   hourly: HourlyAqiPoint[],
-  windowHours = 2,
+  windowHours = DEFAULT_VENTILATION_WINDOW_HOURS,
   now: Date = new Date(),
 ): BestWindowResult | null {
   return findBestVentilationWindows(hourly, windowHours, now).nextUpcoming;
