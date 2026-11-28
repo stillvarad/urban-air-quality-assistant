@@ -8,6 +8,7 @@ import type { HourlyAqiPoint } from '../services/airQuality';
 interface HourlyAqiChartProps {
   hourly: HourlyAqiPoint[];
   city: string;
+  now: Date;
 }
 
 const CHART_WIDTH = 720;
@@ -35,8 +36,8 @@ const LEGEND_BANDS: AqiBand[] = [
   'Hazardous',
 ];
 
-export function HourlyAqiChart({ hourly, city }: HourlyAqiChartProps) {
-  const windows = findBestVentilationWindows(hourly, 2);
+export function HourlyAqiChart({ hourly, city, now }: HourlyAqiChartProps) {
+  const windows = findBestVentilationWindows(hourly, 2, now);
   const bestWindow = windows.nextUpcoming;
 
   if (!bestWindow) {
@@ -66,7 +67,7 @@ export function HourlyAqiChart({ hourly, city }: HourlyAqiChartProps) {
       ? PAD_LEFT + endIdx * barStep + barWidth
       : bracketX1 + barWidth;
 
-  const nowMs = Date.now();
+  const nowMs = now.getTime();
   const nowIdx = hourly.findIndex((p) => {
     const t = new Date(p.time).getTime();
     return Number.isFinite(t) && t >= nowMs;

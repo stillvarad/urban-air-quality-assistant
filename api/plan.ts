@@ -19,6 +19,7 @@ import {
 import {
   AirQualityError,
   fetchAirQualityForCity,
+  getCityNow,
   type AirData,
 } from '../src/services/airQuality.js';
 
@@ -403,7 +404,7 @@ export default async function handler(
     return;
   }
 
-  const now = new Date();
+  const now = getCityNow(airData);
   const recommendations = getRecommendations(airData, household, now);
   const windows = findBestVentilationWindows(airData.hourly, 2, now);
   const dominant = getDominantPollutant(airData.pollutant_aqi);

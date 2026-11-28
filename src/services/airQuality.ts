@@ -58,6 +58,7 @@ export interface AirData {
   country?: string;
   latitude: number;
   longitude: number;
+  utc_offset_seconds?: number;
   timestamp?: string;
   us_aqi: number;
   pm2_5: number;
@@ -78,6 +79,7 @@ interface GeocodingResponse {
 }
 
 interface AirQualityApiResponse {
+  utc_offset_seconds?: number;
   current?: {
     time?: string;
     us_aqi?: number | null;
@@ -188,6 +190,7 @@ export async function fetchAirQualityForCity(city: string): Promise<AirData> {
     country: location.country,
     latitude: location.latitude,
     longitude: location.longitude,
+    utc_offset_seconds: airResponse.utc_offset_seconds,
     timestamp: current.time ?? new Date().toISOString(),
     us_aqi: current.us_aqi,
     pm2_5: current.pm2_5,
@@ -200,4 +203,37 @@ export async function fetchAirQualityForCity(city: string): Promise<AirData> {
     },
     hourly,
   };
+}
+
+/**
+ * Returns a Date whose local wall-clock fields match the city's local time
+ * (using Open-Meteo utc_offset_seconds or current.time), independent of host TZ.
+ */
+export function getCityNow(
+  airData: Pick<AirData, 'utc_offset_seconds' | 'timestamp'>,
+  referenceUtcMs: number = Date.now(),
+): Date {
+  if (
+    typeof airData.utc_offset_seconds === 'number' &&
+    Number.isFinite(airData.utc_offset_seconds)
+  ) {
+    const shifted = new Date(
+      referenceUtcMs + airData.utc_offset_seconds * 1000,
+    );
+    return new Date(
+      shifted.getUTCFullYear(),
+      shifted.getUTCMonth(),
+      shifted.getUTCDate(),
+      shifted.getUTCHours(),
+      shifted.getUTCMinutes(),
+      shifted.getUTCSeconds(),
+    );
+  }
+  if (airData.timestamp) {
+    const parsed = new Date(airData.timestamp);
+    if (Number.isFinite(parsed.getTime())) {
+      return parsed;
+    }
+  }
+  return new Date(referenceUtcMs);
 }

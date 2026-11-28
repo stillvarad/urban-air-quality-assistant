@@ -348,4 +348,103 @@ describe('/api/plan handler', () => {
 
     expect(state.statusCode).toBe(502);
   });
+
+  it('uses city local time (+05:30) rather than UTC server clock for first step and ventilation window', async () => {
+    vi.useFakeTimers();
+    // 10:00 UTC = 15:30 IST (+05:30, utc_offset_seconds = 19800)
+    vi.setSystemTime(new Date('2026-11-28T10:00:00Z'));
+
+    try {
+      const istAirData: airQualityService.AirData = {
+        city: 'Pune',
+        country: 'India',
+        latitude: 18.52,
+        longitude: 73.85,
+        utc_offset_seconds: 19800,
+        timestamp: '2026-11-28T15:30',
+        us_aqi: 132,
+        pm2_5: 25.4,
+        pm10: 26.2,
+        pollutant_aqi: {
+          pm2_5: 79,
+          pm10: 24,
+          nitrogen_dioxide: 36,
+          ozone: 132,
+        },
+        hourly: [
+          // 13:00-14:00 is past in IST (15:30), even though > 10:00 UTC
+          { time: '2026-11-28T13:00', us_aqi: 40 },
+          { time: '2026-11-28T14:00', us_aqi: 42 },
+          // 16:00-17:00 is upcoming in IST
+          { time: '2026-11-28T16:00', us_aqi: 90 },
+          { time: '2026-11-28T17:00', us_aqi: 94 },
+        ],
+      };
+
+      const cityNow = airQualityService.getCityNow(istAirData);
+      const forecastWindow = findBestVentilationWindows(
+        istAirData.hourly,
+        2,
+        cityNow,
+      ).nextUpcoming;
+
+      expect(cityNow.getHours()).toBe(15);
+      expect(forecastWindow?.windowLabel).toBe('Today, 16:00–17:00');
+
+      vi.spyOn(airQualityService, 'fetchAirQualityForCity').mockResolvedValueOnce(
+        istAirData,
+      );
+
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      steps: [
+                        {
+                          time: '15:00–16:00',
+                          action: 'Keep windows closed during afternoon ozone peak.',
+                          impact: 'Protects children indoors.',
+                        },
+                        {
+                          time: '13:00–14:00',
+                          action: 'Open windows briefly to ventilate.',
+                          impact: 'Refreshes indoor air.',
+                        },
+                      ],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      } as Response);
+
+      const { res, state } = createMockRes();
+      await handler(
+        {
+          method: 'POST',
+          body: { city: 'Pune', language: 'en', household: validHousehold },
+        },
+        res,
+      );
+
+      expect(state.statusCode).toBe(200);
+      const body = state.body as {
+        steps: Array<{ time: string; action: string; impact: string }>;
+      };
+      // First step starts at 15:00 (city local hour, not 10:00 UTC)
+      expect(body.steps[0].time).toMatch(/^15:/);
+      // Ventilation step matches the forecast card's upcoming window
+      expect(body.steps[1].time).toBe(forecastWindow?.windowLabel);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

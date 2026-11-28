@@ -20,6 +20,7 @@ import {
 import {
   CityNotFoundError,
   fetchAirQualityForCity,
+  getCityNow,
   type AirData,
   type HourlyAqiPoint,
 } from './services/airQuality';
@@ -66,6 +67,7 @@ const INITIAL_AIR_DATA: AirData = {
   country: 'India',
   latitude: 18.5204,
   longitude: 73.8567,
+  utc_offset_seconds: 19800,
   timestamp: '2026-11-27T12:00',
   us_aqi: 132,
   pm2_5: 25.4,
@@ -361,7 +363,11 @@ export function App() {
       const liveAirData = await fetchAirQualityForCity(
         targetHousehold.city ?? '',
       );
-      const recs = getRecommendations(liveAirData, targetHousehold);
+      const recs = getRecommendations(
+        liveAirData,
+        targetHousehold,
+        getCityNow(liveAirData),
+      );
       setAirData(liveAirData);
       setRecommendations(recs);
       void loadDayPlan(liveAirData.city, targetHousehold);
@@ -387,6 +393,7 @@ export function App() {
 
   const band = airData ? getAqiBand(airData.us_aqi) : null;
   const dominant = airData ? getDominantPollutant(airData.pollutant_aqi) : null;
+  const cityNow = airData ? getCityNow(airData) : null;
   const isHazardous = airData ? airData.us_aqi >= 301 : false;
 
   return (
@@ -712,7 +719,13 @@ export function App() {
                 </p>
               </section>
 
-              <HourlyAqiChart hourly={airData.hourly} city={airData.city} />
+              {cityNow && (
+                <HourlyAqiChart
+                  hourly={airData.hourly}
+                  city={airData.city}
+                  now={cityNow}
+                />
+              )}
 
               <GuidanceSection
                 title="Today's routine"
