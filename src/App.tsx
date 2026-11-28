@@ -1,9 +1,19 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AqiMasthead } from './components/AqiMasthead';
-import { DayPlanSection } from './components/DayPlanSection';
 import { GuidanceSection } from './components/GuidanceSection';
 import { HouseholdForm } from './components/HouseholdForm';
-import { HourlyAqiChart } from './components/HourlyAqiChart';
+
+const HourlyAqiChart = lazy(() =>
+  import('./components/HourlyAqiChart').then((m) => ({
+    default: m.HourlyAqiChart,
+  })),
+);
+
+const DayPlanSection = lazy(() =>
+  import('./components/DayPlanSection').then((m) => ({
+    default: m.DayPlanSection,
+  })),
+);
 import { getAqiBand } from './logic/aqiBands';
 import { AQI_THRESHOLDS } from './logic/constants';
 import { getDominantPollutant } from './logic/dominantPollutant';
@@ -75,6 +85,24 @@ const INITIAL_AIR_DATA: AirData = {
   },
   hourly: buildInitialPuneHourly(),
 };
+
+function ChartFallbackSkeleton() {
+  return (
+    <section className="bulletin-block" aria-label="Loading forecast">
+      <h2 className="section-heading">Today and tomorrow</h2>
+      <div className="skeleton-block skeleton-bar-strip" style={{ height: 240 }} />
+    </section>
+  );
+}
+
+function DayPlanFallbackSkeleton() {
+  return (
+    <section className="bulletin-block" aria-label="Loading day plan">
+      <h2 className="section-heading">Your day plan</h2>
+      <div className="skeleton-block" style={{ height: 112 }} />
+    </section>
+  );
+}
 
 function BulletinSkeleton() {
   return (
@@ -320,11 +348,13 @@ export function App() {
               />
 
               {cityNow && (
-                <HourlyAqiChart
-                  hourly={airData.hourly}
-                  city={airData.city}
-                  now={cityNow}
-                />
+                <Suspense fallback={<ChartFallbackSkeleton />}>
+                  <HourlyAqiChart
+                    hourly={airData.hourly}
+                    city={airData.city}
+                    now={cityNow}
+                  />
+                </Suspense>
               )}
 
               <GuidanceSection
@@ -341,23 +371,25 @@ export function App() {
                 isSwaps
               />
 
-              <DayPlanSection
-                city={airData.city}
-                language={planLanguage}
-                onLanguageChange={(nextLang) => {
-                  setPlanLanguage(nextLang);
-                  void loadDayPlan(airData.city, household, nextLang);
-                }}
-                steps={plansByLang?.[planLanguage] ?? null}
-                loading={planLoading}
-                error={planError}
-                onRetry={() =>
-                  void loadDayPlan(airData.city, household, planLanguage)
-                }
-                onGenerate={() =>
-                  void loadDayPlan(airData.city, household, planLanguage)
-                }
-              />
+              <Suspense fallback={<DayPlanFallbackSkeleton />}>
+                <DayPlanSection
+                  city={airData.city}
+                  language={planLanguage}
+                  onLanguageChange={(nextLang) => {
+                    setPlanLanguage(nextLang);
+                    void loadDayPlan(airData.city, household, nextLang);
+                  }}
+                  steps={plansByLang?.[planLanguage] ?? null}
+                  loading={planLoading}
+                  error={planError}
+                  onRetry={() =>
+                    void loadDayPlan(airData.city, household, planLanguage)
+                  }
+                  onGenerate={() =>
+                    void loadDayPlan(airData.city, household, planLanguage)
+                  }
+                />
+              </Suspense>
             </>
           )}
         </main>
