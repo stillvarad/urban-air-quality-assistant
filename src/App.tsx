@@ -293,6 +293,25 @@ function BulletinSkeleton() {
   );
 }
 
+function getDayPlanCacheKey(
+  city: string,
+  household: HouseholdProfile,
+  language: PlanLanguage,
+): string {
+  return JSON.stringify([
+    city.trim().toLowerCase(),
+    language,
+    household.has_children,
+    household.has_elderly,
+    household.has_respiratory_condition,
+    household.commute,
+    household.cooking,
+    household.has_air_purifier,
+    household.windows,
+    household.burns_waste_or_uses_diesel_generator,
+  ]);
+}
+
 export function App() {
   const [household, setHousehold] =
     useState<HouseholdProfile>(INITIAL_HOUSEHOLD);
@@ -310,50 +329,68 @@ export function App() {
   const [planLoading, setPlanLoading] = useState(false);
   const [planError, setPlanError] = useState<string | null>(null);
   const planRequestIdRef = useRef(0);
+  const airAbortRef = useRef<AbortController | null>(null);
+  const planAbortRef = useRef<AbortController | null>(null);
+  const planCacheRef = useRef<Map<string, DayPlanStep[]>>(new Map());
 
   async function loadDayPlan(
     city: string,
     targetHousehold: HouseholdProfile,
+    language: PlanLanguage,
   ) {
+    const cacheKey = getDayPlanCacheKey(city, targetHousehold, language);
+    const cachedSteps = planCacheRef.current.get(cacheKey);
+    if (cachedSteps) {
+      planAbortRef.current?.abort();
+      setPlanLoading(false);
+      setPlanError(null);
+      setPlansByLang((prev) => ({ ...(prev ?? {}), [language]: cachedSteps }));
+      return;
+    }
+
+    planAbortRef.current?.abort();
+    const controller = new AbortController();
+    planAbortRef.current = controller;
     const requestId = ++planRequestIdRef.current;
+
     setPlanLoading(true);
     setPlanError(null);
-    setPlansByLang(null);
     try {
-      const languages: PlanLanguage[] = ['en', 'hi', 'mr'];
-      const results = await Promise.all(
-        languages.map((language) =>
-          fetchDayPlan({
-            city,
-            household: targetHousehold,
-            language,
-          }),
-        ),
-      );
-      if (requestId !== planRequestIdRef.current) {
-        return;
-      }
-      setPlansByLang({
-        en: results[0].steps,
-        hi: results[1].steps,
-        mr: results[2].steps,
+      const result = await fetchDayPlan({
+        city,
+        household: targetHousehold,
+        language,
+        signal: controller.signal,
       });
-    } catch (err) {
-      if (requestId !== planRequestIdRef.current) {
+      if (requestId !== planRequestIdRef.current || controller.signal.aborted) {
         return;
       }
-      setPlansByLang(null);
+      planCacheRef.current.set(cacheKey, result.steps);
+      setPlansByLang((prev) => ({ ...(prev ?? {}), [language]: result.steps }));
+    } catch (err) {
+      if (
+        (err instanceof Error && err.name === 'AbortError') ||
+        controller.signal.aborted ||
+        requestId !== planRequestIdRef.current
+      ) {
+        return;
+      }
       setPlanError(
         err instanceof Error ? err.message : 'Unable to generate day plan.',
       );
     } finally {
-      if (requestId === planRequestIdRef.current) {
+      if (requestId === planRequestIdRef.current && !controller.signal.aborted) {
         setPlanLoading(false);
       }
     }
   }
 
   async function loadBulletin(targetHousehold: HouseholdProfile) {
+    airAbortRef.current?.abort();
+    planAbortRef.current?.abort();
+    const controller = new AbortController();
+    airAbortRef.current = controller;
+
     setLoading(true);
     setError(null);
     setPlansByLang(null);
@@ -362,7 +399,11 @@ export function App() {
     try {
       const liveAirData = await fetchAirQualityForCity(
         targetHousehold.city ?? '',
+        { signal: controller.signal },
       );
+      if (controller.signal.aborted) {
+        return;
+      }
       const recs = getRecommendations(
         liveAirData,
         targetHousehold,
@@ -370,8 +411,14 @@ export function App() {
       );
       setAirData(liveAirData);
       setRecommendations(recs);
-      void loadDayPlan(liveAirData.city, targetHousehold);
+      void loadDayPlan(liveAirData.city, targetHousehold, planLanguage);
     } catch (err) {
+      if (
+        (err instanceof Error && err.name === 'AbortError') ||
+        controller.signal.aborted
+      ) {
+        return;
+      }
       setAirData(null);
       setRecommendations(null);
       if (err instanceof CityNotFoundError) {
@@ -382,7 +429,9 @@ export function App() {
         setError('Unable to load the air bulletin right now.');
       }
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }
 
@@ -746,15 +795,16 @@ export function App() {
                 language={planLanguage}
                 onLanguageChange={(nextLang) => {
                   setPlanLanguage(nextLang);
+                  void loadDayPlan(airData.city, household, nextLang);
                 }}
                 steps={plansByLang?.[planLanguage] ?? null}
                 loading={planLoading}
                 error={planError}
                 onRetry={() =>
-                  void loadDayPlan(airData.city, household)
+                  void loadDayPlan(airData.city, household, planLanguage)
                 }
                 onGenerate={() =>
-                  void loadDayPlan(airData.city, household)
+                  void loadDayPlan(airData.city, household, planLanguage)
                 }
               />
             </>

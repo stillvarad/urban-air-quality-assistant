@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AirQualityError,
   CityNotFoundError,
+  clearAirQualityCache,
   EmptyResultsError,
   fetchAirQualityForCity,
   NetworkError,
@@ -19,6 +20,7 @@ describe('fetchAirQualityForCity', () => {
   const fetchMock = vi.fn<typeof fetch>();
 
   beforeEach(() => {
+    clearAirQualityCache();
     vi.stubGlobal('fetch', fetchMock);
   });
 
@@ -173,5 +175,53 @@ describe('fetchAirQualityForCity', () => {
     await expect(fetchAirQualityForCity('Lahore')).rejects.toBeInstanceOf(
       EmptyResultsError,
     );
+  });
+
+  it('caches geocoding and air quality by normalized city for 10 minutes', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-28T10:00:00Z'));
+
+    try {
+      fetchMock
+        .mockResolvedValueOnce(
+          mockJsonResponse({
+            results: [{ name: 'Pune', latitude: 18.52, longitude: 73.85 }],
+          }),
+        )
+        .mockResolvedValueOnce(
+          mockJsonResponse({
+            current: { us_aqi: 132, pm2_5: 25.4, pm10: 26.2 },
+            hourly: { time: ['2026-11-28T16:00'], us_aqi: [120] },
+          }),
+        );
+
+      const first = await fetchAirQualityForCity('  Pune ');
+      const second = await fetchAirQualityForCity('pune');
+
+      expect(first).toEqual(second);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      // Advance past 10-minute TTL
+      vi.advanceTimersByTime(10 * 60 * 1000 + 1);
+
+      fetchMock
+        .mockResolvedValueOnce(
+          mockJsonResponse({
+            results: [{ name: 'Pune', latitude: 18.52, longitude: 73.85 }],
+          }),
+        )
+        .mockResolvedValueOnce(
+          mockJsonResponse({
+            current: { us_aqi: 140, pm2_5: 30.0, pm10: 32.0 },
+            hourly: { time: ['2026-11-28T17:00'], us_aqi: [130] },
+          }),
+        );
+
+      const third = await fetchAirQualityForCity('Pune');
+      expect(third.us_aqi).toBe(140);
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -51,10 +51,12 @@ export async function fetchDayPlan(params: {
   city: string;
   household: HouseholdProfile;
   language: PlanLanguage;
+  signal?: AbortSignal;
 }): Promise<DayPlanData> {
   const response = await fetch('/api/plan', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    signal: params.signal,
     body: JSON.stringify({
       city: params.city,
       language: params.language,

@@ -99,12 +99,49 @@ interface AirQualityApiResponse {
 const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const AIR_QUALITY_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 const HOURS_TO_FETCH = 48;
+const CACHE_TTL_MS = 10 * 60 * 1000;
 
-async function fetchJson<T>(url: string, label: string): Promise<T> {
+interface CacheEntry<T> {
+  value: T;
+  expiresAt: number;
+}
+
+const geocodeCache = new Map<string, CacheEntry<GeocodingResult>>();
+const airDataCache = new Map<string, CacheEntry<AirData>>();
+
+/**
+ * Clears the in-memory Open-Meteo geocoding and air quality caches.
+ */
+export function clearAirQualityCache(): void {
+  geocodeCache.clear();
+  airDataCache.clear();
+}
+
+function getCached<T>(
+  cache: Map<string, CacheEntry<T>>,
+  key: string,
+): T | undefined {
+  const entry = cache.get(key);
+  if (!entry) return undefined;
+  if (Date.now() >= entry.expiresAt) {
+    cache.delete(key);
+    return undefined;
+  }
+  return entry.value;
+}
+
+async function fetchJson<T>(
+  url: string,
+  label: string,
+  signal?: AbortSignal,
+): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(url);
+    response = await fetch(url, { signal });
   } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw err;
+    }
     const detail = err instanceof Error ? err.message : 'Unknown network error';
     throw new NetworkError(`${label} request failed: ${detail}`);
   }
@@ -126,22 +163,43 @@ async function fetchJson<T>(url: string, label: string): Promise<T> {
 /**
  * Geocodes a city name using Open-Meteo Geocoding API and fetches current
  * us_aqi, pm2_5, pm10 plus 48-hour hourly us_aqi from Open-Meteo Air Quality API.
+ * Uses a 10-minute in-memory TTL cache keyed by normalized city name.
  */
-export async function fetchAirQualityForCity(city: string): Promise<AirData> {
+export async function fetchAirQualityForCity(
+  city: string,
+  options?: { signal?: AbortSignal },
+): Promise<AirData> {
   const trimmedCity = city.trim();
   if (!trimmedCity) {
     throw new AirQualityError('City name must not be empty.', 'INVALID_CITY');
   }
 
-  const geocodeUrl =
-    `${GEOCODING_URL}?name=${encodeURIComponent(trimmedCity)}` +
-    '&count=1&language=en&format=json';
+  const cacheKey = trimmedCity.toLowerCase();
+  const cachedAir = getCached(airDataCache, cacheKey);
+  if (cachedAir) {
+    return cachedAir;
+  }
 
-  const geoData = await fetchJson<GeocodingResponse>(geocodeUrl, 'Geocoding');
-  const location = geoData.results?.[0];
-
+  let location = getCached(geocodeCache, cacheKey);
   if (!location) {
-    throw new CityNotFoundError(trimmedCity);
+    const geocodeUrl =
+      `${GEOCODING_URL}?name=${encodeURIComponent(trimmedCity)}` +
+      '&count=1&language=en&format=json';
+
+    const geoData = await fetchJson<GeocodingResponse>(
+      geocodeUrl,
+      'Geocoding',
+      options?.signal,
+    );
+    const first = geoData.results?.[0];
+    if (!first) {
+      throw new CityNotFoundError(trimmedCity);
+    }
+    location = first;
+    geocodeCache.set(cacheKey, {
+      value: location,
+      expiresAt: Date.now() + CACHE_TTL_MS,
+    });
   }
 
   const airUrl =
@@ -153,6 +211,7 @@ export async function fetchAirQualityForCity(city: string): Promise<AirData> {
   const airResponse = await fetchJson<AirQualityApiResponse>(
     airUrl,
     'Air Quality',
+    options?.signal,
   );
 
   const current = airResponse.current;
@@ -185,7 +244,7 @@ export async function fetchAirQualityForCity(city: string): Promise<AirData> {
     });
   }
 
-  return {
+  const result: AirData = {
     city: location.name,
     country: location.country,
     latitude: location.latitude,
@@ -203,6 +262,13 @@ export async function fetchAirQualityForCity(city: string): Promise<AirData> {
     },
     hourly,
   };
+
+  airDataCache.set(cacheKey, {
+    value: result,
+    expiresAt: Date.now() + CACHE_TTL_MS,
+  });
+
+  return result;
 }
 
 /**
