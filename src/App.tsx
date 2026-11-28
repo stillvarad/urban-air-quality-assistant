@@ -1,26 +1,16 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { AqiMasthead } from './components/AqiMasthead';
 import { DayPlanSection } from './components/DayPlanSection';
+import { GuidanceSection } from './components/GuidanceSection';
+import { HouseholdForm } from './components/HouseholdForm';
 import { HourlyAqiChart } from './components/HourlyAqiChart';
-import {
-  AQI_BAND_CLASS,
-  AQI_BAND_SWATCH_ID,
-} from './logic/aqiBands';
+import { getAqiBand } from './logic/aqiBands';
 import { AQI_THRESHOLDS } from './logic/constants';
+import { getDominantPollutant } from './logic/dominantPollutant';
 import {
-  getDominantPollutant,
-  type DominantPollutantResult,
-} from './logic/dominantPollutant';
-import {
-  getAqiBand,
   getRecommendations,
-  type AqiBand,
-  type CommuteMode,
-  type CookingFuel,
   type HouseholdProfile,
-  type ImpactLevel,
-  type Recommendation,
   type RecommendationsResult,
-  type WindowState,
 } from './logic/recommend';
 import {
   CityNotFoundError,
@@ -85,164 +75,6 @@ const INITIAL_AIR_DATA: AirData = {
   },
   hourly: buildInitialPuneHourly(),
 };
-
-function getMastheadExplanation(
-  band: AqiBand,
-  dominant: DominantPollutantResult | null,
-): string {
-  if (band === 'Good') {
-    return 'Air is clean today—normal outdoor play, school runs, and open windows are fine for the whole family.';
-  }
-  if (band === 'Hazardous') {
-    return 'Severe air advisory: keep doors and windows sealed, avoid outdoor exertion for everyone, and run filtration in sleeping rooms.';
-  }
-
-  if (dominant?.key === 'ozone') {
-    if (band === 'Moderate') {
-      return 'Ground-level ozone is the main pollutant today; most families are fine, though sensitive members should pace intense afternoon activity.';
-    }
-    if (band === 'Sensitive') {
-      return 'Elevated ground-level ozone can irritate lungs and throats for children, older adults, and anyone with asthma—especially during warm afternoon hours.';
-    }
-    return 'High ground-level ozone can cause airway irritation for anyone active outdoors today; shift strenuous exercise indoors.';
-  }
-
-  if (dominant?.key === 'nitrogen_dioxide') {
-    if (band === 'Moderate') {
-      return 'Traffic-related nitrogen dioxide is the main pollutant today; keep intense outdoor activity away from busy roads.';
-    }
-    if (band === 'Sensitive') {
-      return 'Elevated nitrogen dioxide from traffic exhaust can irritate airways in children, older adults, and people with asthma or bronchitis.';
-    }
-    return 'High nitrogen dioxide levels near roads increase respiratory strain for everyone today; limit time beside heavy traffic.';
-  }
-
-  if (dominant?.isParticulate) {
-    const particleType =
-      dominant.key === 'pm2_5' ? 'fine particles (PM2.5)' : 'coarse dust (PM10)';
-    if (band === 'Moderate') {
-      return `Suspended ${particleType} are the main factor today; normal routines are fine for most, though sensitive members should watch for irritation.`;
-    }
-    if (band === 'Sensitive') {
-      return `Elevated ${particleType} can reach deep into airways, affecting children, older adults, and anyone with asthma or bronchitis during long outdoor periods.`;
-    }
-    return `High levels of ${particleType} increase breathing strain for everyone today; keep strenuous activity indoors and seal rooms during peak traffic.`;
-  }
-
-  return 'Air quality is elevated today; children, older adults, and respiratory-sensitive family members should limit prolonged outdoor exertion.';
-}
-
-const IMPACT_ORDER: Record<ImpactLevel, number> = {
-  High: 0,
-  Medium: 1,
-  Low: 2,
-};
-
-function sortByImpact(items: Recommendation[]): Recommendation[] {
-  return [...items].sort(
-    (a, b) => IMPACT_ORDER[a.impact] - IMPACT_ORDER[b.impact],
-  );
-}
-
-interface ToggleSwitchProps {
-  id: string;
-  label: string;
-  checked: boolean;
-  onChange: (next: boolean) => void;
-}
-
-function ToggleSwitch({ id, label, checked, onChange }: ToggleSwitchProps) {
-  const labelId = `${id}-label`;
-  return (
-    <div className="toggle-row">
-      <label
-        id={labelId}
-        className="toggle-label"
-        onClick={() => onChange(!checked)}
-      >
-        {label}
-      </label>
-      <button
-        id={id}
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-labelledby={labelId}
-        className="toggle-switch"
-        onClick={() => onChange(!checked)}
-      >
-        <span className="toggle-track" aria-hidden="true">
-          <span className="toggle-thumb" />
-        </span>
-      </button>
-    </div>
-  );
-}
-
-function ImpactMarker({ impact }: { impact: ImpactLevel }) {
-  const filledBars = impact === 'High' ? 3 : impact === 'Medium' ? 2 : 1;
-  return (
-    <span
-      className={`impact-marker impact-marker--${impact.toLowerCase()}`}
-    >
-      <span className="impact-bars" aria-hidden="true">
-        <span className="impact-bar impact-bar--1" />
-        <span
-          className={`impact-bar impact-bar--2${filledBars < 2 ? ' impact-bar--empty' : ''}`}
-        />
-        <span
-          className={`impact-bar impact-bar--3${filledBars < 3 ? ' impact-bar--empty' : ''}`}
-        />
-      </span>
-      <span>{impact}</span>
-    </span>
-  );
-}
-
-interface GuidanceSectionProps {
-  title: string;
-  items: Recommendation[];
-  isSwaps?: boolean;
-}
-
-function GuidanceSection({ title, items, isSwaps }: GuidanceSectionProps) {
-  const sorted = sortByImpact(items);
-
-  return (
-    <section className="bulletin-block" aria-label={title}>
-      <h2 className="section-heading">{title}</h2>
-      {sorted.length === 0 ? (
-        isSwaps ? (
-          <p className="swaps-empty-note">
-            Your household&apos;s habits are already low-emission. Here is what
-            neighbours can do together: share carpools on school runs, report
-            open waste burning to your municipal ward, and keep local streets
-            dust-free.
-          </p>
-        ) : (
-          <p className="muted-copy">
-            No extra adjustments needed for this section today.
-          </p>
-        )
-      ) : (
-        <ul className="guidance-list">
-          {sorted.map((item) => (
-            <li
-              key={item.action}
-              className={`guidance-row guidance-row--${item.impact.toLowerCase()}`}
-            >
-              <ImpactMarker impact={item.impact} />
-              <div className="guidance-body">
-                <p className="guidance-action">{item.action}</p>
-                <p className="guidance-reason">{item.reason}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
 
 function BulletinSkeleton() {
   return (
@@ -427,9 +259,18 @@ export function App() {
     void loadBulletin(household);
   }
 
-  const band = airData ? getAqiBand(airData.us_aqi) : null;
-  const dominant = airData ? getDominantPollutant(airData.pollutant_aqi) : null;
-  const cityNow = airData ? getCityNow(airData) : null;
+  const band = useMemo(
+    () => (airData ? getAqiBand(airData.us_aqi) : null),
+    [airData],
+  );
+  const dominant = useMemo(
+    () => (airData ? getDominantPollutant(airData.pollutant_aqi) : null),
+    [airData],
+  );
+  const cityNow = useMemo(
+    () => (airData ? getCityNow(airData) : null),
+    [airData],
+  );
   const isHazardous = airData
     ? airData.us_aqi >= AQI_THRESHOLDS.HAZARDOUS_MIN
     : false;
@@ -442,143 +283,12 @@ export function App() {
       </header>
 
       <div className="bulletin-grid">
-        <aside className="profile-aside" aria-labelledby="profile-heading">
-          <h2 id="profile-heading" className="profile-heading">
-            Household Profile
-          </h2>
-          <form className="household-form" onSubmit={handleSubmit}>
-            <fieldset className="form-fieldset">
-              <legend>City</legend>
-              <div className="field">
-                <label htmlFor="city-input">City name</label>
-                <input
-                  id="city-input"
-                  type="text"
-                  required
-                  placeholder="e.g., Pune, Delhi, Bengaluru"
-                  value={household.city ?? ''}
-                  onChange={(e) =>
-                    setHousehold((prev) => ({ ...prev, city: e.target.value }))
-                  }
-                />
-              </div>
-            </fieldset>
-
-            <fieldset className="form-fieldset">
-              <legend>Who lives here</legend>
-              <ToggleSwitch
-                id="toggle-children"
-                label="Children in the home"
-                checked={household.has_children}
-                onChange={(val) =>
-                  setHousehold((prev) => ({ ...prev, has_children: val }))
-                }
-              />
-              <ToggleSwitch
-                id="toggle-elderly"
-                label="Older adults (60+)"
-                checked={household.has_elderly}
-                onChange={(val) =>
-                  setHousehold((prev) => ({ ...prev, has_elderly: val }))
-                }
-              />
-              <ToggleSwitch
-                id="toggle-respiratory"
-                label="Asthma or respiratory condition"
-                checked={household.has_respiratory_condition}
-                onChange={(val) =>
-                  setHousehold((prev) => ({
-                    ...prev,
-                    has_respiratory_condition: val,
-                  }))
-                }
-              />
-            </fieldset>
-
-            <fieldset className="form-fieldset">
-              <legend>How you travel and cook</legend>
-              <div className="field">
-                <label htmlFor="commute-select">Daily commute</label>
-                <select
-                  id="commute-select"
-                  value={household.commute}
-                  onChange={(e) =>
-                    setHousehold((prev) => ({
-                      ...prev,
-                      commute: e.target.value as CommuteMode,
-                    }))
-                  }
-                >
-                  <option value="public_transport">Public transport</option>
-                  <option value="walk">Walk</option>
-                  <option value="cycle">Cycle</option>
-                  <option value="two_wheeler">Two-wheeler</option>
-                  <option value="car">Car</option>
-                </select>
-              </div>
-              <div className="field">
-                <label htmlFor="cooking-select">Cooking fuel</label>
-                <select
-                  id="cooking-select"
-                  value={household.cooking}
-                  onChange={(e) =>
-                    setHousehold((prev) => ({
-                      ...prev,
-                      cooking: e.target.value as CookingFuel,
-                    }))
-                  }
-                >
-                  <option value="lpg">LPG</option>
-                  <option value="induction">Electric induction</option>
-                  <option value="biomass">Biomass (wood, dung, crop waste)</option>
-                </select>
-              </div>
-            </fieldset>
-
-            <fieldset className="form-fieldset">
-              <legend>Home air</legend>
-              <div className="field">
-                <label htmlFor="windows-select">Window habits</label>
-                <select
-                  id="windows-select"
-                  value={household.windows}
-                  onChange={(e) =>
-                    setHousehold((prev) => ({
-                      ...prev,
-                      windows: e.target.value as WindowState,
-                    }))
-                  }
-                >
-                  <option value="open">Open</option>
-                  <option value="mostly_closed">Mostly closed</option>
-                </select>
-              </div>
-              <ToggleSwitch
-                id="toggle-purifier"
-                label="HEPA air purifier at home"
-                checked={household.has_air_purifier}
-                onChange={(val) =>
-                  setHousehold((prev) => ({ ...prev, has_air_purifier: val }))
-                }
-              />
-              <ToggleSwitch
-                id="toggle-waste"
-                label="Waste burning or diesel generator nearby"
-                checked={household.burns_waste_or_uses_diesel_generator}
-                onChange={(val) =>
-                  setHousehold((prev) => ({
-                    ...prev,
-                    burns_waste_or_uses_diesel_generator: val,
-                  }))
-                }
-              />
-            </fieldset>
-
-            <button className="submit-btn" type="submit" disabled={loading}>
-              {loading ? 'Updating bulletin…' : 'Update bulletin'}
-            </button>
-          </form>
-        </aside>
+        <HouseholdForm
+          household={household}
+          loading={loading}
+          onChange={setHousehold}
+          onSubmit={handleSubmit}
+        />
 
         <main
           className="bulletin-main"
@@ -602,160 +312,12 @@ export function App() {
 
           {!loading && !error && airData && band && recommendations && (
             <>
-              <section
-                className={`masthead${isHazardous ? ' masthead--hazardous' : ''}`}
-                aria-label="Current air quality summary"
-              >
-                {isHazardous && (
-                  <p className="hazardous-kicker">
-                    Hazardous Air Advisory (AQI 300+)
-                  </p>
-                )}
-
-                <div className="masthead-city-row">
-                  <h2 className="masthead-city">
-                    {airData.city}
-                    {airData.country ? `, ${airData.country}` : ''}
-                  </h2>
-                  <span className="mono-meta">US AQI</span>
-                </div>
-
-                <div className="masthead-figure-row">
-                  <span className="masthead-numeral">
-                    {Math.round(airData.us_aqi)}
-                  </span>
-                  <div className="masthead-band-wrap">
-                    <span className={`band-label ${AQI_BAND_CLASS[band]}`}>
-                      <svg
-                        className="band-swatch"
-                        viewBox="0 0 16 16"
-                        aria-hidden="true"
-                      >
-                        <defs>
-                          <pattern
-                            id="swatch-good"
-                            width="6"
-                            height="6"
-                            patternUnits="userSpaceOnUse"
-                          >
-                            <rect width="6" height="6" fill="#166534" />
-                          </pattern>
-                          <pattern
-                            id="swatch-moderate"
-                            width="6"
-                            height="6"
-                            patternUnits="userSpaceOnUse"
-                          >
-                            <rect width="6" height="6" fill="#854D0E" />
-                            <circle cx="2" cy="2" r="1" fill="#F6F1E7" />
-                          </pattern>
-                          <pattern
-                            id="swatch-sensitive"
-                            width="6"
-                            height="6"
-                            patternUnits="userSpaceOnUse"
-                            patternTransform="rotate(45)"
-                          >
-                            <rect width="6" height="6" fill="#9A3412" />
-                            <line
-                              x1="0"
-                              y1="0"
-                              x2="0"
-                              y2="6"
-                              stroke="#F6F1E7"
-                              strokeWidth="1.5"
-                            />
-                          </pattern>
-                          <pattern
-                            id="swatch-unhealthy"
-                            width="6"
-                            height="6"
-                            patternUnits="userSpaceOnUse"
-                          >
-                            <rect width="6" height="6" fill="#991B1B" />
-                            <line
-                              x1="0"
-                              y1="2"
-                              x2="6"
-                              y2="2"
-                              stroke="#F6F1E7"
-                              strokeWidth="1.2"
-                            />
-                          </pattern>
-                          <pattern
-                            id="swatch-very-unhealthy"
-                            width="6"
-                            height="6"
-                            patternUnits="userSpaceOnUse"
-                          >
-                            <rect width="6" height="6" fill="#6B21A8" />
-                            <line
-                              x1="0"
-                              y1="0"
-                              x2="6"
-                              y2="6"
-                              stroke="#F6F1E7"
-                              strokeWidth="1.2"
-                            />
-                            <line
-                              x1="6"
-                              y1="0"
-                              x2="0"
-                              y2="6"
-                              stroke="#F6F1E7"
-                              strokeWidth="1.2"
-                            />
-                          </pattern>
-                          <pattern
-                            id="swatch-hazardous"
-                            width="5"
-                            height="5"
-                            patternUnits="userSpaceOnUse"
-                          >
-                            <rect width="5" height="5" fill="#881337" />
-                            <rect x="0" y="0" width="2" height="2" fill="#F6F1E7" />
-                          </pattern>
-                        </defs>
-                        <rect
-                          width="16"
-                          height="16"
-                          fill={`url(#${AQI_BAND_SWATCH_ID[band]})`}
-                        />
-                      </svg>
-                      <span>{band}</span>
-                    </span>
-                    {dominant && (
-                      <p className="dominant-pollutant">
-                        {dominant.drivenText}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <p className="masthead-sentence">
-                  {getMastheadExplanation(band, dominant)}
-                </p>
-
-                <dl className="secondary-readings">
-                  <div>
-                    <dt>PM2.5</dt>
-                    <dd>{airData.pm2_5.toFixed(1)} µg/m³</dd>
-                  </div>
-                  <div>
-                    <dt>PM10</dt>
-                    <dd>{airData.pm10.toFixed(1)} µg/m³</dd>
-                  </div>
-                </dl>
-
-                <p className="data-source-note">
-                  Modelled estimate from Open-Meteo/CAMS; may under-read in
-                  dense urban areas.{' '}
-                  <span className="mono-meta">
-                    Updated: {airData.timestamp ? airData.timestamp.replace('T', ' ') : 'Latest'} · Coordinates:{' '}
-                    {airData.latitude.toFixed(4)}, {airData.longitude.toFixed(4)}
-                  </span>
-                </p>
-              </section>
+              <AqiMasthead
+                airData={airData}
+                band={band}
+                dominant={dominant}
+                isHazardous={isHazardous}
+              />
 
               {cityNow && (
                 <HourlyAqiChart

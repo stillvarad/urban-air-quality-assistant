@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import {
   AQI_BAND_ORDER,
   AQI_BAND_PATTERN_ID,
@@ -27,10 +28,14 @@ const PAD_TOP = 20;
 const PAD_BOTTOM = 26;
 
 export function HourlyAqiChart({ hourly, city, now }: HourlyAqiChartProps) {
-  const windows = findBestVentilationWindows(
-    hourly,
-    DEFAULT_VENTILATION_WINDOW_HOURS,
-    now,
+  const windows = useMemo(
+    () =>
+      findBestVentilationWindows(
+        hourly,
+        DEFAULT_VENTILATION_WINDOW_HOURS,
+        now,
+      ),
+    [hourly, now],
   );
   const bestWindow = windows.nextUpcoming;
 
